@@ -1,0 +1,43 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+    <xacro:include filename="$(find fishbot_description)/urdf/fishbot/common_inertia.xacro"/>
+    <xacro:macro name="imu_xacro" params = "xyz">
+        <!--機器人的IMU部件，慣性測量傳感器-->
+        <link name="imu_link">
+            <!--部件的外觀描述-->
+            <visual>
+                <!--沿著自己幾何中心的偏移與旋轉量-->
+                <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+                <!--幾何形狀-->
+                <geometry>
+                    <box size="0.02 0.02 0.02"/>
+                </geometry>
+                <!--材質顏色-->
+                <material name="black">
+                    <color rgba="0.0 0.0 0.0 0.5"/>
+                </material>
+            </visual>
+
+            <collision>
+               <!--沿著自己幾何中心的偏移與旋轉量-->
+                <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+                <!--幾何形狀-->
+                <geometry>
+                    <box size="0.02 0.02 0.02"/>
+                </geometry>
+                <!-- 註：碰撞體(collision)不吃顏色，顏色由上面的 visual 負責 -->
+            </collision>
+            <xacro:box_inertia m="0.05" w="0.02" h="0.02" d="0.02"/>
+
+        </link>
+
+        <!--機器人關節，用於組合機器人的部件-->
+        <joint name="imu_joint" type="fixed">
+            <origin xyz="${xyz}" rpy="0.0 0.0 0.0"/>
+            <parent link="base_link"/>
+            <child link="imu_link"/>
+        </joint>
+        </xacro:macro>
+    
+    
+</robot>

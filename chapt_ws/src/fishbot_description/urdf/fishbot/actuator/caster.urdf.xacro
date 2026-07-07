@@ -1,0 +1,54 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+    <xacro:include filename="$(find fishbot_description)/urdf/fishbot/common_inertia.xacro"/>
+    <xacro:macro name="caster_xacro" params = "caster_name xyz">
+        <!--機器人的萬向輪(caster)部件，用一顆小球支撐車身、維持平衡-->
+        <link name="${caster_name}_link">
+            <!--部件的外觀描述-->
+            <visual>
+                <!--沿著自己幾何中心的偏移與旋轉量-->
+                <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+                <!--幾何形狀-->
+                <geometry>
+                    <sphere radius="0.016"/>
+                </geometry>
+                <!--材質顏色-->
+                <material name="yellow">
+                    <color rgba="1.0 1.0 0.0 0.8"/>
+                </material>
+            </visual>
+
+            <collision>
+                 <!--沿著自己幾何中心的偏移與旋轉量-->
+                <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+                <!--幾何形狀-->
+                <geometry>
+                    <sphere radius="0.016"/>
+                </geometry>
+                <!-- 註：碰撞體(collision)不吃顏色，顏色由上面的 visual 負責 -->
+            </collision>
+
+            <xacro:sphere_inertia m="0.05" r="0.016"/>
+        </link>
+
+        <!--機器人關節，用於組合機器人的部件-->
+        <joint name="${caster_name}_joint" type="fixed">
+            <origin xyz="${xyz}" rpy="0.0 0.0 0.0"/>
+            <parent link="base_link"/>
+            <child link="${caster_name}_link"/>
+        </joint>
+        
+        <gazebo reference="${caster_name}_link">
+            <mu1 value="0.0" />
+            <mu2 value="0.0" />
+            <kp value="1000000000000.0" />
+            <kd value='1.0' />
+        </gazebo>
+
+
+    </xacro:macro>
+
+        
+    
+    
+</robot>

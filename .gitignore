@@ -1,0 +1,16 @@
+# ===== ROS2 / colcon 編譯產物（別人 clone 後自己 build 即可，不需上傳）=====
+build/
+install/
+log/
+
+# ===== Python 快取 =====
+__pycache__/
+*.pyc
+*.pyo
+
+# ===== Claude Code 本機設定（個人工具權限設定，不分享）=====
+.claude/
+
+# ===== 作業系統 / 編輯器雜項 =====
+.DS_Store
+*.swp

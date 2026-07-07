@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+    <xacro:include filename="$(find fishbot_description)/urdf/fishbot/common_inertia.xacro"/>
+    <xacro:macro name="base_xacro" params = "length radius">
+
+        <link name="base_footprint"/>
+
+        <!--機器人的身體部分-->
+        <link name="base_link">
+            <!--部件的外觀描述-->
+            <visual>
+                <!--沿著自己幾何中心的偏移與旋轉量-->
+                <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+                <!--幾何形狀-->
+                <geometry>
+                    <!--圓柱體 半徑0.1 m 高度 0.12m-->
+                    <cylinder radius="${radius}" length="${length}"/>
+                </geometry>
+                <!--材質顏色-->
+                <material name="white">
+                    <color rgba="1.0 1.0 1.0 0.5"/>
+                </material>
+            </visual>
+
+            <collision>
+                <!--沿著自己幾何中心的偏移與旋轉量-->
+                <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+                <!--幾何形狀-->
+                <geometry>
+                    <!--圓柱體 半徑0.1 m 高度 0.12m-->
+                    <cylinder radius="${radius}" length="${length}"/>
+                </geometry>
+                <!-- 註：碰撞體(collision)不吃顏色，顏色由上面的 visual 負責 -->
+            </collision>
+
+            <xacro:cylinder_inertia m="1.0" r="${radius}" h="${length}"/>
+
+        </link>
+
+
+        <joint name="base_joint" type="fixed">
+            <origin xyz="0.0 0.0 ${length/2.0+0.032-0.001}" rpy="0.0 0.0 0.0"/>
+            <parent link="base_footprint"/>
+            <child link="base_link"/>
+        </joint>
+    </xacro:macro>
+
+
+    
+</robot>

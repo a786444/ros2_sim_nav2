@@ -1,0 +1,64 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+    <xacro:include filename="$(find fishbot_description)/urdf/fishbot/common_inertia.xacro"/>
+    <xacro:macro name="camera_xacro" params = "xyz">
+        <!--機器人的相機部件，用來取得影像/深度資訊-->
+        <link name="camera_link">
+            <!--部件的外觀描述-->
+            <visual>
+                <!--沿著自己幾何中心的偏移與旋轉量-->
+                <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+                <!--幾何形狀-->
+                <geometry>
+                    <box size="0.02 0.10 0.02"/>
+                </geometry>
+                <!--材質顏色-->
+                <material name="black">
+                    <color rgba="0.0 0.0 0.0 0.5"/>
+                </material>
+            </visual>
+
+            <collision>
+                <!--沿著自己幾何中心的偏移與旋轉量-->
+                <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/>
+                <!--幾何形狀-->
+                <geometry>
+                    <box size="0.02 0.10 0.02"/>
+                </geometry>
+                <!-- 註：碰撞體(collision)不吃顏色，顏色由上面的 visual 負責 -->
+            </collision>
+
+            <xacro:box_inertia m="0.1" w="0.02" h="0.1" d="0.02"/>
+
+        </link>
+
+        <link name='camera_optical_link'></link>
+
+        
+        <joint name="camera_optical_joint" type="fixed">
+            <!-- ROS 光學座標慣例：z 朝前、x 朝右、y 朝下 -->
+            <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+            <parent link="camera_link"/>
+            <child link="camera_optical_link"/>
+        </joint>
+       
+
+        <!--機器人關節，用於組合機器人的部件-->
+        <joint name="camera_joint" type="fixed">
+            <origin xyz="${xyz}" rpy="0.0 0.0 0.0"/>
+            <parent link="base_link"/>
+            <child link="camera_link"/>
+        </joint>
+
+        <link name="robot_name_in_model/base_footprint/depth_camera"></link>
+        <joint name="depth_camera_to_camera_optical_link" type="fixed">
+            <parent link="camera_optical_link"/>
+            <child link="robot_name_in_model/base_footprint/depth_camera"/>
+            <!--origin xyz="0 0 0" rpy="0 0 0"/--> <!-- 假設 laserscan 與 laser_link 重合 -->
+            <origin xyz="0 0 0 " rpy="0 0 0"/>
+        </joint>
+
+    </xacro:macro>
+    
+    
+</robot>

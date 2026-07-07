@@ -1,0 +1,53 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+    <xacro:macro name="fishbot_ros2_control">
+    <ros2_control name="FishBotGazeboSystem" type="system">
+            <hardware>
+                <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+            </hardware>
+            <joint name="wheel_left_joint">
+                <command_interface name="velocity">
+                    <param name="min">-1</param>
+                    <param name="max">1</param>
+                </command_interface>
+                <command_interface name="effort">
+                    <param name="min">-0.1</param>
+                    <param name="max">0.1</param>
+                </command_interface>
+                <state_interface name="position" />
+                <state_interface name="velocity" />
+                <state_interface name="effort" />
+            </joint>
+            <joint name="wheel_right_joint">
+                <command_interface name="velocity">
+                    <param name="min">-1</param>
+                    <param name="max">1</param>
+                </command_interface>
+                <command_interface name="effort">
+                    <param name="min">-0.1</param>
+                    <param name="max">0.1</param>
+                </command_interface>
+                <state_interface name="position" />
+                <state_interface name="velocity" />
+                <state_interface name="effort" />
+            </joint>
+        </ros2_control>
+        <gazebo>
+            <plugin filename="libgz_ros2_control-system.so" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+            <!--plugin filename="libgz_ros2_control-system.so" name="gz_ros2_control::GazeboSimROS2ControlPlugin"-->
+                <parameters>$(find fishbot_description)/config/fishbot_ros2_controller2.yaml</parameters>
+                    <!--remapping>/cmd_vel_unstamped:=/cmd_vel</remapping-->
+                    <!--remapping>/odom:=/odom</remapping-->
+                <ros>
+                    <!-- 去掉 odom 前綴 -->
+                    <remapping>/fishbot_diff_drive_controller/odom:=/odom</remapping>
+            
+                    <!-- 順便把 cmd_vel 前綴也去掉（強烈建議） -->
+                    <remapping>/fishbot_diff_drive_controller/cmd_vel:=/cmd_vel</remapping>
+                </ros>
+                    
+                
+            </plugin>
+        </gazebo>
+    </xacro:macro>
+</robot>

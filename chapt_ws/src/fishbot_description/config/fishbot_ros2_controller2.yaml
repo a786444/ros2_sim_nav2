@@ -1,0 +1,60 @@
+# 控制器管理器：這是老大，決定整個系統的更新節奏
+controller_manager:
+  ros__parameters:
+    update_rate: 100  # 控制迴路頻率 100Hz；建議與模擬物理步長匹配，避免 controller_manager timeout
+    use_sim_time: true  # 在模擬中使用 Gazebo 的時間戳
+
+    # 這裡清單要載入的控制器（用 ros2 launch 會自動 spawn）
+    fishbot_joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    fishbot_diff_drive_controller:
+      type: diff_drive_controller/DiffDriveController
+
+# 關節狀態廣播器：負責發送 /joint_states 話題（RViz 需要這個看關節）
+fishbot_joint_state_broadcaster:
+  ros__parameters:
+    use_sim_time: true
+    # 注意：千萬不要加 update_rate！讓它跟 controller_manager 同步
+
+# 差速驅動控制器：核心！處理 /cmd_vel → 輪子速度轉換
+fishbot_diff_drive_controller:
+  ros__parameters:
+    use_sim_time: true
+
+    # 輪子設定（根據你的 URDF 改！假設左輪是 wheel_left_joint，右輪是 wheel_right_joint）
+    left_wheel_names:  # 左輪 joint 名稱清單
+      - wheel_left_joint
+    right_wheel_names:  # 右輪 joint 名稱清單
+      - wheel_right_joint
+
+    # 物理參數（測量你的小車，單位：米）
+    wheel_separation: 0.20    # 兩輪間距（與 URDF 一致：左右輪在 y=±0.10）
+    wheel_radius: 0.032       # 輪子半徑（與 URDF wheel cylinder radius 一致）
+
+    # 發布頻率（不影響控制週期，只影響 odom/tf 發送）
+    publish_rate: 50.0        # 50Hz 發布 /odom 和 tf（夠用，不用太高）
+
+    # 框架 ID（跟你的 URDF 一致）
+    base_frame_id: base_footprint  # 小車本體框架
+    odom_frame_id: odom       # 里程計框架
+
+    # 噪聲共變異數（用來模擬真實感，初學者可以先設小值）
+    pose_covariance_diagonal: [0.001, 0.001, 0.001, 0.001, 0.001, 0.01]   # 位置/姿勢不確定度
+    twist_covariance_diagonal: [0.001, 0.001, 0.001, 0.001, 0.001, 0.01]  # 速度不確定度
+
+    # Jazzy + Harmonic 必加：啟用 odom TF 發布和閉迴路控制
+    enable_odom_tf: true      # 自動發布 odom → base_link 的 TF
+    open_loop: false          # 關閉開迴路（用閉迴路，讓控制器自己計算輪子速度）
+
+    # PID 參數（預設就好，調校時再改）
+    linear:
+      x:
+        p: 1.0
+        i: 0.0
+        d: 0.0
+    angular:
+      z:
+        p: 1.0
+        i: 0.0
+        d: 0.0
