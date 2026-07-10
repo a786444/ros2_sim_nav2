@@ -1,0 +1,45 @@
+slam_toolbox:
+  ros__parameters:
+
+    # ===== 求解器（回圈閉合的數學引擎，照官方預設即可）=====
+    solver_plugin: solver_plugins::CeresSolver
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+    ceres_preconditioner: SCHUR_JACOBI
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+    ceres_loss_function: None
+
+    # ===== ⭐ 核心設定：對齊你的機器人（改錯就跑不起來）=====
+    odom_frame: odom                # 里程計 frame（Gazebo 控制外掛發的）
+    map_frame: map                  # 地圖 frame（slam_toolbox 會建立 map→odom 這段 TF）
+    base_frame: base_footprint      # 機器人本體 frame（你的 URDF 根是 base_footprint）
+    scan_topic: /scan               # 雷射來源（pointcloud_to_laserscan 轉出來的）
+    mode: mapping                   # mapping=建圖模式（另有 localization=定位模式）
+    use_sim_time: true              # ⭐ 用 Gazebo 模擬時間，跟 RViz 同理
+
+    # ===== 地圖品質與更新 =====
+    resolution: 0.05                # 每格 5cm（常用值；越小越細但越吃資源）
+    max_laser_range: 10.0           # 雷射最遠採用距離，對齊你雷達的 range_max=10.0
+    map_update_interval: 2.0        # 每 2 秒更新一次 /map（預設 5，調快讓你看得到地圖長出來）
+    minimum_travel_distance: 0.3    # 移動超過 0.3m 才處理新掃描（房間小，調小讓更新更頻繁）
+    minimum_travel_heading: 0.3     # 轉超過 0.3 rad（約17°）也算有移動
+    transform_publish_period: 0.02  # map→odom TF 發佈週期（50Hz）
+    minimum_time_interval: 0.5      # 兩次掃描處理的最小間隔（秒）
+
+    # ===== 掃描匹配（把新掃描對齊到舊地圖的演算法參數，先用預設）=====
+    use_scan_matching: true         # 開啟掃描匹配（比純 odom 準，能修正輪子打滑）
+    use_scan_barycenter: true
+    scan_buffer_size: 10
+    scan_buffer_maximum_scan_distance: 10.0
+
+    # ===== 回圈閉合（繞一圈回到原點時，自動把累積誤差「拉直」）=====
+    do_loop_closing: true
+    loop_search_maximum_distance: 3.0
+
+    # ===== 其他 =====
+    debug_logging: false
+    throttle_scans: 1               # 1=每筆掃描都用（不跳過）
+    transform_timeout: 0.2
+    tf_buffer_duration: 30.0
+    stack_size_to_use: 40000000     # 序列化地圖需要的堆疊（官方建議值）
+    enable_interactive_mode: true   # 允許 RViz 互動調整節點（進階功能，先開著）

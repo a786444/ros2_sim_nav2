@@ -15,6 +15,7 @@ fishbot 差速輪機器人的 **ROS 2 模擬專案**：在 Gazebo 裡建立一�
 | **模擬世界** | `world/hello_world_lidar.sdf`：10m × 8m 房間，含隔間牆與桌/床/箱/圓柱障礙物 |
 | **啟動檔** | `launch/gazebo_sim.launch.py`：一鍵起 Gazebo + 感測橋接 + ros2_control + RViz |
 | **RViz 設定** | `config/rviz/display_robot_model.rviz`：Grid / RobotModel / TF / LaserScan / Map |
+| **導航包** | `fishbot_navigation2/`：SLAM 建圖（slam_toolbox）與 Nav2 導航的 launch、參數與地圖 |
 | **學習筆記** | `notes/`：RViz2 設定檔與 QoS Reliability Policy 整理 |
 
 ## 🛠️ 環境需求
@@ -56,21 +57,25 @@ ros2 launch fishbot_description gazebo_sim.launch.py
 
 ```
 chapt_ws/
-└── src/fishbot_description/
-    ├── urdf/fishbot/        # 機器人模型（xacro）
-    ├── world/              # Gazebo 世界檔
-    ├── launch/             # 啟動檔
-    ├── config/             # RViz、controller 設定
-    └── package.xml
-notes/                      # 學習筆記
-ros2_env_snapshot.txt       # 環境套件版本快照
+└── src/
+    ├── fishbot_description/     # 機器人本體
+    │   ├── urdf/fishbot/        # 機器人模型（xacro）
+    │   ├── world/               # Gazebo 世界檔
+    │   ├── launch/              # 啟動檔（gazebo_sim.launch.py）
+    │   └── config/              # RViz、controller 設定
+    └── fishbot_navigation2/     # 導航
+        ├── launch/              # slam.launch.py
+        ├── config/              # slam_toolbox.yaml
+        └── maps/                # room_map.yaml + room_map.pgm（SLAM 建好的地圖）
+notes/                           # 學習筆記
+ros2_env_snapshot.txt            # 環境套件版本快照
 ```
 
 ## 🧭 Roadmap
 
 - [x] 機器人模型 + Gazebo 模擬
 - [x] LiDAR → `/scan`、RViz 視覺化
-- [ ] slam_toolbox 建圖
+- [x] slam_toolbox 建圖（地圖存於 `fishbot_navigation2/maps/room_map`）
 - [ ] Nav2 自主導航
 
 ---
