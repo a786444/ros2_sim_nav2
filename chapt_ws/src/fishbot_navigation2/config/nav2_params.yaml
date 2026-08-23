@@ -1,0 +1,493 @@
+# ============================================================================
+# fishbot 的 Nav2 導航參數（ROS2 Jazzy, nav2 1.3.12）
+#
+# 這份檔案以 /opt/ros/jazzy/share/nav2_bringup/params/nav2_params.yaml 為底，
+# 針對 fishbot 改了這幾類東西（搜尋「⭐fishbot」就能找到所有改動點）：
+#   1. frame 名稱：機器人本體是 base_footprint（URDF 的根），不是官方預設的 base_link
+#   2. 雷射話題：/scan（pointcloud_to_laserscan 轉出來的），最遠 10m
+#   3. 車身尺寸：圓柱半徑 0.1m → robot_radius 0.12（留 2cm 安全邊）
+#   4. 速度上限：0.3 m/s、1.0 rad/s（小車小房間，保守一點）
+#   5. cmd_vel 訊息型別：enable_stamped_cmd_vel: true
+#      ⭐超重要：Jazzy 的 Nav2 預設發 Twist，但我們的 diff_drive_controller
+#      吃的是 TwistStamped（7/6 問題卡的老朋友）。所有會「發速度」的節點
+#      （controller_server / behavior_server / velocity_smoother /
+#       collision_monitor / docking_server）都要開這個，不開機器人不會動。
+#   6. use_sim_time: true 寫死在每個節點區塊
+#      （Jazzy 的 bringup launch 不會幫你把 use_sim_time 塞進參數，必須自己寫）
+# ============================================================================
+
+# ---------------- AMCL：粒子濾波定位（發布 map → odom 這段 TF）----------------
+amcl:
+  ros__parameters:
+    use_sim_time: true              # ⭐fishbot：跟 Gazebo 用同一個時鐘
+    alpha1: 0.2                     # 運動模型噪聲：轉動造成的轉動誤差
+    alpha2: 0.2                     # 平移造成的轉動誤差
+    alpha3: 0.2                     # 平移造成的平移誤差
+    alpha4: 0.2                     # 轉動造成的平移誤差
+    alpha5: 0.2
+    base_frame_id: "base_footprint" # ⭐fishbot：URDF 的根 frame
+    beam_skip_distance: 0.5
+    beam_skip_error_threshold: 0.9
+    beam_skip_threshold: 0.3
+    do_beamskip: false
+    global_frame_id: "map"
+    lambda_short: 0.1
+    laser_likelihood_max_dist: 2.0
+    laser_max_range: 10.0           # ⭐fishbot：對齊雷達 range_max=10.0（原本 100）
+    laser_min_range: -1.0           # -1 = 直接用雷射訊息裡的 range_min
+    laser_model_type: "likelihood_field"
+    max_beams: 60                   # 每次更新取 60 條雷射光束來比對（夠用又省 CPU）
+    max_particles: 2000
+    min_particles: 500
+    odom_frame_id: "odom"           # diff_drive_controller 發的里程計 frame
+    pf_err: 0.05
+    pf_z: 0.99
+    recovery_alpha_fast: 0.0
+    recovery_alpha_slow: 0.0
+    resample_interval: 1
+    robot_model_type: "nav2_amcl::DifferentialMotionModel"  # 差速車運動模型
+    save_pose_rate: 0.5
+    sigma_hit: 0.2
+    tf_broadcast: true              # 開啟才會發 map→odom TF（定位的成果就是這段）
+    transform_tolerance: 1.0
+    update_min_a: 0.1               # ⭐fishbot：0.2→0.1，轉超過 0.1 rad 就更新粒子
+    update_min_d: 0.1               # ⭐fishbot：0.25→0.1，走超過 0.1 m 就更新粒子。
+                                    # 原本 0.25 的意思是「最後 25cm 定位都不更新」，
+                                    # 車在舊定位上停進 8cm 容差是碰運氣；調到 0.1
+                                    # 讓進站最後一段的定位跟得上（代價：CPU 稍增）
+    z_hit: 0.5
+    z_max: 0.05
+    z_rand: 0.5
+    z_short: 0.05
+    scan_topic: scan                # ⭐fishbot：/scan（pointcloud_to_laserscan 的輸出）
+    # ⭐fishbot：開機自動設初始位姿。
+    # 模擬每次都從 world 原點出生，而建圖也是從那裡開始 → map 原點=出生點，
+    # 所以 (0,0,0) 直接就是正確初始位姿，不用每次在 RViz 點「2D Pose Estimate」。
+    # （如果你手動搬過機器人再開導航，還是要用 RViz 重新給初始位姿）
+    set_initial_pose: true
+    initial_pose:
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      yaw: 0.0
+
+# ---------------- BT Navigator：行為樹總指揮（接收目標點、協調規劃與控制）----------------
+bt_navigator:
+  ros__parameters:
+    use_sim_time: true
+    global_frame: map
+    robot_base_frame: base_footprint  # ⭐fishbot（原本 base_link）
+    odom_topic: /odom
+    bt_loop_duration: 10
+    default_server_timeout: 20
+    wait_for_service_timeout: 1000
+    action_server_result_timeout: 900.0
+    navigators: ["navigate_to_pose", "navigate_through_poses"]
+    navigate_to_pose:
+      plugin: "nav2_bt_navigator::NavigateToPoseNavigator"
+    navigate_through_poses:
+      plugin: "nav2_bt_navigator::NavigateThroughPosesNavigator"
+    error_code_names:
+      - compute_path_error_code
+      - follow_path_error_code
+
+# ---------------- Controller Server：局部控制器（沿著路徑算出每一刻的速度指令）----------------
+controller_server:
+  ros__parameters:
+    use_sim_time: true
+    enable_stamped_cmd_vel: true    # ⭐fishbot：發 TwistStamped（見檔頭說明第 5 點）
+    controller_frequency: 20.0      # 20Hz 算一次速度指令
+    costmap_update_timeout: 0.30
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.5
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.3
+    progress_checker_plugins: ["progress_checker"]
+    goal_checker_plugins: ["general_goal_checker"]
+    controller_plugins: ["FollowPath"]
+    use_realtime_priority: false
+
+    # 進度檢查：10 秒內至少要移動 0.5m，不然判定「卡住」觸發恢復行為
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.5
+      movement_time_allowance: 10.0
+    # 到點判定：距離目標 0.08m、角度 0.15rad(約8.6°) 內就算到了
+    # ⭐fishbot：0.25→0.08 / 0.25→0.15，提高到點精度。
+    #   下限依據：地圖解析度 0.05m ＋ AMCL 定位誤差，xy 再調小就是假精度；
+    #   調太小的症狀是在目標點前反覆前後修正、遲遲不報「到達」，
+    #   甚至觸發 progress_checker 判卡住而原地打轉 → 那就調回大一點。
+    #   stateful: True 表示 xy 先達標後就「鎖定」，之後只轉身對角度，
+    #   不會因為轉身時稍微滑出 xy 範圍又重新跑位（這對小容差特別重要）。
+    general_goal_checker:
+      stateful: True
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.08
+      yaw_goal_tolerance: 0.15
+
+    # MPPI：Jazzy 預設的模型預測控制器（每個週期隨機灑一堆候選軌跡，挑分數最好的）
+    FollowPath:
+      plugin: "nav2_mppi_controller::MPPIController"
+      time_steps: 56
+      model_dt: 0.05
+      batch_size: 1000              # ⭐fishbot：候選軌跡數 2000→1000，VM 上省一半 CPU
+      ax_max: 3.0
+      ax_min: -3.0
+      ay_max: 3.0
+      ay_min: -3.0
+      az_max: 3.5
+      vx_std: 0.2
+      vy_std: 0.2
+      wz_std: 0.4
+      vx_max: 0.3                   # ⭐fishbot：前進速度上限 0.3 m/s（原本 0.5）
+      vx_min: -0.15                 # ⭐fishbot：倒車上限 0.15 m/s
+      vy_max: 0.5                   # 差速車用不到側向速度（motion_model 會忽略）
+      wz_max: 1.0                   # ⭐fishbot：轉速上限 1.0 rad/s（原本 1.9）
+      iteration_count: 1
+      prune_distance: 1.7
+      transform_tolerance: 0.1
+      temperature: 0.3
+      gamma: 0.015
+      motion_model: "DiffDrive"     # 差速車模型（fishbot 就是這種）
+      visualize: true               # 在 RViz 可看到候選軌跡（除錯方便，吃效能可關）
+      regenerate_noises: true
+      TrajectoryVisualizer:
+        trajectory_step: 5
+        time_step: 3
+      AckermannConstraints:         # 阿克曼車才用得到，放著不影響
+        min_turning_r: 0.2
+      critics: [
+        "ConstraintCritic", "CostCritic", "GoalCritic",
+        "GoalAngleCritic", "PathAlignCritic", "PathFollowCritic",
+        "PathAngleCritic", "PreferForwardCritic"]
+      ConstraintCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 4.0
+      GoalCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 1.4
+      GoalAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.0
+        threshold_to_consider: 0.5
+      PreferForwardCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 0.5
+      CostCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.81
+        near_collision_cost: 253
+        critical_cost: 300.0
+        consider_footprint: false
+        collision_cost: 1000000.0
+        near_goal_distance: 1.0
+        trajectory_point_step: 2
+      PathAlignCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 14.0
+        max_path_occupancy_ratio: 0.05
+        trajectory_point_step: 4
+        threshold_to_consider: 0.5
+        offset_from_furthest: 20
+        use_path_orientations: false
+      PathFollowCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        offset_from_furthest: 5
+        threshold_to_consider: 1.4
+      PathAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 2.0
+        offset_from_furthest: 4
+        threshold_to_consider: 0.5
+        max_angle_to_furthest: 1.0
+        mode: 0
+
+# ---------------- 局部代價地圖：機器人身邊 3x3m 的即時避障地圖（跟著車走）----------------
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: true
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      global_frame: odom            # 局部地圖掛在 odom（平滑連續，適合避障）
+      robot_base_frame: base_footprint  # ⭐fishbot
+      rolling_window: true          # 視窗跟著機器人移動
+      width: 3
+      height: 3
+      resolution: 0.05
+      robot_radius: 0.12            # ⭐fishbot：車身半徑 0.1m + 2cm 安全邊（原本 0.22）
+      plugins: ["voxel_layer", "inflation_layer"]
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 5.0    # ⭐fishbot：3.0→5.0。數字越「大」cost 衰減越陡，
+                                    # 車越敢貼牆（很多人以為要調小，方向是反的）
+        inflation_radius: 0.30      # ⭐fishbot：0.35→0.30。實測 room_map 門寬約 0.65m，
+                                    # 半寬 0.325m；膨脹半徑必須 < 半寬，門中央才會
+                                    # 留出一條 cost≈0 的通道（0.35 時兩側膨脹圈重疊，
+                                    # 門中心 cost≈136，MPPI 在門口會猶豫卡住）。
+                                    # 底線：不可 < robot_radius 0.12；常擦牆 → 調回大
+      voxel_layer:
+        plugin: "nav2_costmap_2d::VoxelLayer"
+        enabled: True
+        publish_voxel_map: True
+        origin_z: 0.0
+        z_resolution: 0.05
+        z_voxels: 16
+        max_obstacle_height: 2.0
+        mark_threshold: 0
+        observation_sources: scan
+        scan:
+          topic: /scan              # ⭐fishbot：pointcloud_to_laserscan 的輸出
+          max_obstacle_height: 2.0
+          clearing: True            # 雷射穿過的地方標成「無障礙」
+          marking: True             # 雷射打到的地方標成「障礙」
+          data_type: "LaserScan"
+          raytrace_max_range: 3.0   # 局部地圖只有 3x3m，3m 內清除就夠
+          raytrace_min_range: 0.0
+          obstacle_max_range: 2.5
+          obstacle_min_range: 0.0
+      always_send_full_costmap: True
+
+# ---------------- 全域代價地圖：整張 room_map + 即時障礙（給全域路徑規劃用）----------------
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: true
+      update_frequency: 1.0
+      publish_frequency: 1.0
+      global_frame: map
+      robot_base_frame: base_footprint  # ⭐fishbot
+      robot_radius: 0.12            # ⭐fishbot：同局部地圖
+      resolution: 0.05
+      track_unknown_space: true
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: scan
+        scan:
+          topic: /scan              # ⭐fishbot
+          max_obstacle_height: 2.0
+          clearing: True
+          marking: True
+          data_type: "LaserScan"
+          raytrace_max_range: 10.0  # ⭐fishbot：對齊雷達 10m，看到哪清到哪
+          raytrace_min_range: 0.0
+          obstacle_max_range: 9.0   # ⭐fishbot：略小於雷達極限，避免邊緣雜訊當成障礙
+          obstacle_min_range: 0.0
+      static_layer:                 # 靜態層：載入 map_server 發的 room_map
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: True  # 地圖是 latched topic，晚訂閱也拿得到
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 5.0    # ⭐fishbot：同局部地圖（兩張圖必須一起改，
+        inflation_radius: 0.30      #   只改一張是窄門調參最常見的坑：
+                                    #   global 過得去、local 又把門堵回來）
+      always_send_full_costmap: True
+
+# ---------------- Map Saver：存圖服務（導航中想更新地圖時用）----------------
+# 注意：map_server 的 yaml_filename 不用寫在這裡——
+# launch 檔會用 map:=... 參數直接塞給它（nav2_bringup 的機制）
+map_saver:
+  ros__parameters:
+    use_sim_time: true
+    save_map_timeout: 5.0
+    free_thresh_default: 0.25
+    occupied_thresh_default: 0.65
+    map_subscribe_transient_local: True
+
+# ---------------- Planner Server：全域路徑規劃（在 costmap 上找一條到目標的路）----------------
+planner_server:
+  ros__parameters:
+    use_sim_time: true
+    expected_planner_frequency: 20.0
+    planner_plugins: ["GridBased"]
+    costmap_update_timeout: 1.0
+    GridBased:
+      plugin: "nav2_navfn_planner::NavfnPlanner"  # 經典 Dijkstra/A*，簡單可靠
+      tolerance: 0.5                # 目標點進不去時，允許規劃到 0.5m 內的替代點
+      use_astar: false              # false=Dijkstra（保證最短路，室內小地圖夠快）
+      allow_unknown: true           # 允許路徑穿過「未知」區域
+
+# ---------------- Smoother Server：把規劃出的折線路徑磨平滑 ----------------
+smoother_server:
+  ros__parameters:
+    use_sim_time: true
+    smoother_plugins: ["simple_smoother"]
+    simple_smoother:
+      plugin: "nav2_smoother::SimpleSmoother"
+      tolerance: 1.0e-10
+      max_its: 1000
+      do_refinement: True
+
+# ---------------- Behavior Server：卡住時的恢復行為（原地轉、倒車、等待…）----------------
+behavior_server:
+  ros__parameters:
+    use_sim_time: true
+    enable_stamped_cmd_vel: true    # ⭐fishbot：恢復行為也會發速度，一樣要 TwistStamped
+    local_costmap_topic: local_costmap/costmap_raw
+    global_costmap_topic: global_costmap/costmap_raw
+    local_footprint_topic: local_costmap/published_footprint
+    global_footprint_topic: global_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins: ["spin", "backup", "drive_on_heading", "assisted_teleop", "wait"]
+    spin:
+      plugin: "nav2_behaviors::Spin"
+    backup:
+      plugin: "nav2_behaviors::BackUp"
+    drive_on_heading:
+      plugin: "nav2_behaviors::DriveOnHeading"
+    wait:
+      plugin: "nav2_behaviors::Wait"
+    assisted_teleop:
+      plugin: "nav2_behaviors::AssistedTeleop"
+    local_frame: odom
+    global_frame: map
+    robot_base_frame: base_footprint  # ⭐fishbot
+    transform_tolerance: 0.1
+    simulate_ahead_time: 2.0
+    max_rotational_vel: 1.0
+    min_rotational_vel: 0.4
+    rotational_acc_lim: 3.2
+
+# ---------------- Waypoint Follower：多點巡航 ----------------
+waypoint_follower:
+  ros__parameters:
+    use_sim_time: true
+    loop_rate: 20
+    stop_on_failure: false
+    action_server_result_timeout: 900.0
+    waypoint_task_executor_plugin: "wait_at_waypoint"
+    wait_at_waypoint:
+      plugin: "nav2_waypoint_follower::WaitAtWaypoint"
+      enabled: True
+      waypoint_pause_duration: 200  # 每個點停 200ms
+
+# ---------------- Route Server：大場域的圖路網規劃（我們用不到，但 bringup 會啟動它）----------------
+route_server:
+  ros__parameters:
+    use_sim_time: true
+    boundary_radius_to_achieve_node: 1.0
+    radius_to_achieve_node: 2.0
+    smooth_corners: true
+    operations: ["AdjustSpeedLimit", "ReroutingService", "CollisionMonitor"]
+    ReroutingService:
+      plugin: "nav2_route::ReroutingService"
+    AdjustSpeedLimit:
+      plugin: "nav2_route::AdjustSpeedLimit"
+    CollisionMonitor:
+      plugin: "nav2_route::CollisionMonitor"
+      max_collision_dist: 3.0
+    edge_cost_functions: ["DistanceScorer", "CostmapScorer"]
+    DistanceScorer:
+      plugin: "nav2_route::DistanceScorer"
+    CostmapScorer:
+      plugin: "nav2_route::CostmapScorer"
+
+# ---------------- Velocity Smoother：把速度指令做加減速平滑（保護馬達、少打滑）----------------
+velocity_smoother:
+  ros__parameters:
+    use_sim_time: true
+    enable_stamped_cmd_vel: true    # ⭐fishbot：輸出 TwistStamped
+    smoothing_frequency: 20.0
+    stamp_smoothed_velocity_with_smoothing_time: False
+    scale_velocities: False
+    feedback: "OPEN_LOOP"
+    max_velocity: [0.3, 0.0, 1.0]   # ⭐fishbot：[x, y, 轉速] 上限，對齊 MPPI 的 vx_max/wz_max
+    min_velocity: [-0.3, 0.0, -1.0]
+    max_accel: [2.5, 0.0, 3.2]
+    max_decel: [-2.5, 0.0, -3.2]
+    odom_topic: "odom"
+    odom_duration: 0.1
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0
+
+# ---------------- Collision Monitor：最後一道安全防線（快撞到就直接把速度歸零）----------------
+# cmd_vel 的完整流向：
+#   controller_server → cmd_vel_nav → velocity_smoother → cmd_vel_smoothed
+#   → collision_monitor → /cmd_vel → fishbot_diff_drive_controller
+collision_monitor:
+  ros__parameters:
+    use_sim_time: true
+    enable_stamped_cmd_vel: true    # ⭐fishbot：它是最後發到 /cmd_vel 的節點，一定要 stamped
+    base_frame_id: "base_footprint"
+    odom_frame_id: "odom"
+    cmd_vel_in_topic: "cmd_vel_smoothed"
+    cmd_vel_out_topic: "cmd_vel"
+    state_topic: "collision_monitor_state"
+    transform_tolerance: 0.2
+    source_timeout: 1.0
+    base_shift_correction: True
+    stop_pub_timeout: 2.0
+    polygons: ["FootprintApproach"]
+    FootprintApproach:
+      type: "polygon"
+      action_type: "approach"       # 用「往前模擬 1.2 秒會不會撞」來決定要不要減速/停
+      footprint_topic: "/local_costmap/published_footprint"
+      time_before_collision: 1.2
+      simulation_time_step: 0.1
+      min_points: 6
+      visualize: False
+      enabled: True
+    observation_sources: ["scan"]
+    scan:
+      type: "scan"
+      topic: "scan"                 # ⭐fishbot：/scan
+      min_height: 0.15
+      max_height: 2.0
+      enabled: True
+
+# ---------------- Docking Server：自動回充/停靠（沒有 dock，放預設讓它安靜啟動）----------------
+docking_server:
+  ros__parameters:
+    use_sim_time: true
+    enable_stamped_cmd_vel: true    # ⭐fishbot：它也直接發 /cmd_vel，保持一致
+    controller_frequency: 50.0
+    initial_perception_timeout: 5.0
+    wait_charge_timeout: 5.0
+    dock_approach_timeout: 30.0
+    undock_linear_tolerance: 0.05
+    undock_angular_tolerance: 0.1
+    max_retries: 3
+    base_frame: "base_footprint"    # ⭐fishbot
+    fixed_frame: "odom"
+    dock_backwards: false
+    dock_prestaging_tolerance: 0.5
+    dock_plugins: ['simple_charging_dock']
+    simple_charging_dock:
+      plugin: 'opennav_docking::SimpleChargingDock'
+      docking_threshold: 0.05
+      staging_x_offset: -0.7
+      use_external_detection_pose: true
+      use_battery_status: false
+      use_stall_detection: false
+      external_detection_timeout: 1.0
+      external_detection_translation_x: -0.18
+      external_detection_translation_y: 0.0
+      external_detection_rotation_roll: -1.57
+      external_detection_rotation_pitch: -1.57
+      external_detection_rotation_yaw: 0.0
+      filter_coef: 0.1
+    controller:
+      k_phi: 3.0
+      k_delta: 2.0
+      v_linear_min: 0.15
+      v_linear_max: 0.15
+      use_collision_detection: true
+      costmap_topic: "local_costmap/costmap_raw"
+      footprint_topic: "local_costmap/published_footprint"
+      transform_tolerance: 0.1
+      projection_time: 5.0
+      simulation_step: 0.1
+      dock_collision_threshold: 0.3

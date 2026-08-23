@@ -9,6 +9,19 @@ import launch_ros.parameter_descriptions
 
 
 def generate_launch_description():
+    # 2026-07-11 修正 Gazebo 更新後整視窗閃爍：
+    # Parallels 虛擬顯示卡的 3D 加速與新版 gz 渲染庫不合，
+    # 解法＝強制「軟體渲染」（不經虛擬顯示卡、全用 CPU 畫圖），
+    # 並讓 Qt 視窗走 X11 相容模式（xcb）繞開 Wayland。
+    # SetEnvironmentVariable 會在 launch 啟動的所有程序生效（含 Gazebo 與 RViz），
+    # 但放進 LaunchDescription 清單時必須排在最前面，後面的程序才吃得到。
+    action_env_software_rendering = launch.actions.SetEnvironmentVariable(
+        'LIBGL_ALWAYS_SOFTWARE', '1'
+    )
+    action_env_qt_x11 = launch.actions.SetEnvironmentVariable(
+        'QT_QPA_PLATFORM', 'xcb'
+    )
+
     #獲取默獲取功能包的share目錄路徑
     urdf_package_path = get_package_share_directory('fishbot_description')
     default_xacro_path = os.path.join(urdf_package_path,'urdf','fishbot/fishbot.urdf.xacro')
@@ -90,13 +103,15 @@ def generate_launch_description():
 
     #)
 
-    action_rviz_node = launch_ros.actions.Node(
-        package= 'rviz2',
-        executable='rviz2',
-        arguments= ['-d',default_rviz_config_path],   # -d：開啟時載入我們的設定檔
-        parameters=[{'use_sim_time': True}],          # 跟 Gazebo 用同一個時鐘，TF 才對得上
-        output='screen',
-    )
+    # 2026-07-11 註解掉：改由 navigation2.launch.py 開「Nav2 專用 RViz」（含地圖顯示）
+    # 想單獨跑模擬＋看模型時，把這段和下面清單裡的 action_rviz_node 一起解除註解即可
+    #action_rviz_node = launch_ros.actions.Node(
+    #    package= 'rviz2',
+    #    executable='rviz2',
+    #    arguments= ['-d',default_rviz_config_path],   # -d：開啟時載入我們的設定檔
+    #    parameters=[{'use_sim_time': True}],          # 跟 Gazebo 用同一個時鐘，TF 才對得上
+    #    output='screen',
+    #)
 
     # 把 3D 點雲 /lidar/points 切一片水平面，轉成乾淨的 2D LaserScan /scan（給 2D 建圖用）
     pointcloud_to_laserscan_node = launch_ros.actions.Node(
@@ -128,13 +143,15 @@ def generate_launch_description():
     )
 
     return launch.LaunchDescription(
-        [action_declare_arg_model_path,
+        [action_env_software_rendering,   # 環境變數要排最前面，後面所有程序才會套用
+         action_env_qt_x11,
+         action_declare_arg_model_path,
          action_robot_state_publisher, 
          launch_gazebo,
          action_ros_gz_sim_create,
          launch_gazebo_ros_bridge,
          pointcloud_to_laserscan_node,
-         action_rviz_node,
+         #action_rviz_node,   # 已改由 navigation2.launch.py 開 Nav2 專用 RViz
          launch.actions.RegisterEventHandler(
              event_handler=launch.event_handlers.OnProcessExit(
                  target_action=action_ros_gz_sim_create,
